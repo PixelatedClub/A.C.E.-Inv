@@ -10,7 +10,7 @@ A.C.E. is a portable AFROTC clothing and equipment inventory system built for si
 
 A.C.E. is developed and published under the **Team Shapes** brand.
 
-**Current source version: 1.9.0-cic.35**
+**Current source version: 1.9.0-cic.36**
 
 The current release expands checkout, returns, and loan search to item names, sizes, WINGS IDs, and barcode scans. Approved CIC examples build a local vocabulary for repeated answers, with checks for conflicting mappings and size or garment differences. Dashboard includes animated inventory history with theme colors, playback, date ranges, and mouse-wheel zoom. Inventory exports recognize both padded and unpadded WINGS numbers.
 
@@ -29,6 +29,8 @@ Search Items, Index and Barcode Generator using ordinary terms such as `OCP pant
 **CIC intake:** Cadets use the Microsoft-hosted form. Power Automate writes cards to the dedicated SharePoint library, OneDrive syncs them, and ACE receives them for staff approval. Use **Copy Form Link** in Cadet Inventory Cards. The local phone server, LAN links and session codes have been removed. [Setup and limitations](docs/CIC_MICROSOFT.md).
 
 Routine editor, detail, report, tag and loan windows are non-blocking. New cadet checkout tabs created with the + button stay in the background until selected. Stale inventory/count/loan forms must be reopened rather than overwrite newer changes. Authentication and irreversible approval confirmations remain protected.
+
+HTML reports display the same current-stock dashboard figures as the app, with historical activity labeled separately. Detail tabs render 75 rows at a time and retain every record inside the standalone file. Printing includes all rows.
 
 Generate Full Report and Previous Week Report now produce the same self-contained HTML browser report, with the full catalog, checkout, fitting, cadet, loan, data-quality and current inventory sections plus uniform charts. Reports can be printed from the browser and no longer include a COA section. Choose an end date of today to include today's saved activity. Explicit WINGS spreadsheet and CSV exports remain available.
 

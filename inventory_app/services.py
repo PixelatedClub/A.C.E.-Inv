@@ -4126,6 +4126,8 @@ class InventoryService(LoanServiceMixin, AcquisitionUndoMixin, CatalogInventoryM
         return {
             "start_date": report_start.isoformat(),
             "end_date": report_end.isoformat(),
+            "dashboard": {key: value for key, value in self.dashboard_summary().items()
+                          if key != "recent_activity"},
             "summary": {
                 "routine_units_added": routine_units_added,
                 "recovered_units": recovered_units,
