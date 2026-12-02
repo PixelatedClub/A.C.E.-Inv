@@ -10,7 +10,9 @@ A.C.E. is a portable AFROTC clothing and equipment inventory system built for si
 
 A.C.E. is developed and published under the **Team Shapes** brand.
 
-**Current source version: 1.9.0-cic.32**
+**Current source version: 1.9.0-cic.35**
+
+The current release expands checkout, returns, and loan search to item names, sizes, WINGS IDs, and barcode scans. Approved CIC examples build a local vocabulary for repeated answers, with checks for conflicting mappings and size or garment differences. Dashboard includes animated inventory history with theme colors, playback, date ranges, and mouse-wheel zoom. Inventory exports recognize both padded and unpadded WINGS numbers.
 
 Use **Cadets > Graduation** to approve an expected or actual graduation date. A.C.E. processes cleanup after a one-calendar-year grace period once a user signs in. Units still checked out reduce total stock as a permanent issue. A.C.E. removes the cadet's checkout and return history from the working database and keeps a summary of the cleanup.
 

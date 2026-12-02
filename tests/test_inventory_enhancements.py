@@ -10,6 +10,18 @@ from inventory_app.services import InventoryError, InventoryService, RANK_CATALO
 
 
 class InventoryEnhancementTests(unittest.TestCase):
+    def test_export_includes_older_padded_wings_numbers(self) -> None:
+        self.service.create_manual_item(barcode_id='PADDED-EXPORT',item_name='OCP Test Export',
+            category='OCP',variant='TEST',item_type='Test',quantity=7)
+        with self.service.database.connect() as connection:
+            connection.execute("INSERT INTO wings_catalog(item_no,item_name,size,category,subcategory,sex,stock_number,uom,source,is_wings) VALUES('991234','OCP Test Export','TEST','OCP','Test','','','EA','Test',1)")
+            connection.execute("UPDATE items SET wings_item_no='0000991234' WHERE barcode_id='PADDED-EXPORT'")
+        connection.close()
+        self.assertEqual(self.service.inventory_item_number_audit()['official_rows'],1)
+        for rows in (self.service.list_wings_export_rows(),self.service.list_complete_inventory_export_rows()):
+            row=next(row for row in rows if row['Item No']=='0000991234')
+            self.assertEqual(row['Qty Available'],7)
+            self.assertEqual(row['Total in Inventory'],7)
     def setUp(self) -> None:
         self.temporary_directory = tempfile.TemporaryDirectory()
         root = Path(self.temporary_directory.name)

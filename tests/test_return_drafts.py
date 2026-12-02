@@ -18,6 +18,16 @@ class ReturnDraftTests(unittest.TestCase):
         with patch.object(InventoryApp,'_begin_startup_sequence',lambda self:None):a=InventoryApp(self.settings)
         a.attributes('-alpha',0);a.geometry('1000x640');a.deiconify();a.update();a.current_admin=dict(role='CADRE',display_name='CADRE',admin_id=None)
         return a
+    def test_return_search_selects_only_the_current_cadets_holdings(self):
+        a=self.app
+        a._load_return_cadet_details(self.ids['alpha@example.invalid'])
+        a.return_scan_var.set('ocp coat medium regular')
+        a.return_qty_var.set('1')
+        with patch.object(a,'_show_error') as error:
+            a._select_scanned_return_items()
+            error.assert_not_called()
+        self.assertEqual(len(a.return_inventory_tree.selection()),1)
+        self.assertEqual(a.service.get_item('A0000001')['available_quantity'],2)
     def dispose(self,a):
         for callback in a.tk.call('after','info'):a.after_cancel(callback)
         a.destroy();a.service=None;gc.collect()

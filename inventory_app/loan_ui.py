@@ -135,7 +135,14 @@ class LoanUiMixin:
         selected=tk.StringVar(window);quantity=tk.StringVar(window,value='1')
         ttk.Label(form,text='Scan barcode or search item').grid(row=4,column=0,sticky='w')
         item_combo=ttk.Combobox(form,textvariable=selected,values=list(stock_map),width=66);item_combo.grid(row=4,column=1,sticky='ew')
-        item_combo.bind('<KeyRelease>',lambda e:item_combo.configure(values=[s for s in stock_map if selected.get().casefold() in s.casefold()]))
+        def search_stock(_event=None):
+            from .services import InventoryError
+            try:
+                matches={r['barcode_id'] for r in self.service.find_inventory_items(selected.get())} if selected.get().strip() else set(stock_map.values())
+            except InventoryError:
+                matches=set()
+            item_combo.configure(values=[label for label,barcode in stock_map.items() if barcode in matches])
+        item_combo.bind('<KeyRelease>',search_stock)
         ttk.Label(form,text='Quantity').grid(row=5,column=0,sticky='w');ttk.Spinbox(form,from_=1,to=1000,textvariable=quantity,width=8).grid(row=5,column=1,sticky='w')
         queue={};listbox=tk.Listbox(form,height=9,width=90);listbox.grid(row=7,column=0,columnspan=2,sticky='ew',pady=8)
         def redraw():
@@ -143,8 +150,19 @@ class LoanUiMixin:
             for barcode,line in queue.items():
                 listbox.insert('end',f"{barcode} - {line['name']} - {line['quantity']} units")
         def add():
+            from .services import InventoryError
             try:
-                barcode=stock_map.get(selected.get()) or extract_scanned_barcode(selected.get())
+                barcode=stock_map.get(selected.get())
+                if not barcode:
+                    matches=self.service.find_inventory_items(selected.get(),allowed_barcodes=set(stock_map.values()))
+                    if len(matches)!=1:
+                        from .item_picker import choose_item
+                        def picked(row):
+                            if window.winfo_exists():
+                                selected.set(row['barcode_id']);add()
+                        choose_item(self,selected.get(),picked,allowed_barcodes=set(stock_map.values()))
+                        return
+                    barcode=matches[0]['barcode_id']
                 item=self.service.get_item(barcode)
                 if not item: raise ValueError('Barcode not found.')
                 qty=int(quantity.get())
@@ -153,7 +171,7 @@ class LoanUiMixin:
                     raise ValueError('Quantity must be positive and within available stock.')
                 queue[barcode]={'barcode_id':barcode,'quantity':total,'name':item['item_name']+' '+item['variant']}
                 redraw();selected.set('');quantity.set('1');item_combo.focus_set()
-            except (ValueError,TypeError) as exc:
+            except (ValueError,TypeError,InventoryError) as exc:
                 show_error('Loan item',str(exc),parent=window)
         def remove():
             if listbox.curselection():

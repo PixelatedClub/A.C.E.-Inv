@@ -67,10 +67,20 @@ def _remaining_line_issues(card, line):
 class CicServiceMixin:
     def cic_catalog(self):
         from .cic_questions import question_for
-        return [{'item_no':r['item_no'],'name':r['item_name'],'size':r['size'],
+        result = [{'item_no':r['item_no'],'name':r['item_name'],'size':r['size'],
                  'category':r['category'],'sex':r['sex'],'official':bool(r['is_wings']),
                  'group':question_for(r),'uom':r['uom'],'subcategory':r.get('subcategory','')}
                 for r in self.list_wings_catalog()]
+        profile_path = self.settings.database_path.parent / 'cic_microsoft_profile.json'
+        if profile_path.is_file():
+            from .cic_sharepoint import load_profile
+            from .cic_vocabulary import approved_aliases
+            profile = load_profile(profile_path)
+            with closing(self.database.connect()) as c:
+                learned = approved_aliases(c, profile, {item_key(r['item_no']): r for r in result})
+            for row in result:
+                row['reviewed_aliases'] = learned.get(item_key(row['item_no']), [])
+        return result
 
     def _cic_catalog(self,c):
         return {item_key(r['item_no']):dict(r) for r in c.execute('''SELECT * FROM wings_catalog w

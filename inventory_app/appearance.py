@@ -70,7 +70,9 @@ def apply_preferences(app, palette=None, *, apply_layout=True):
         if isinstance(child,ResizableSplit):
             child.configure(background='#454545' if ink(background)=='#ffffff' else '#d0d0d0')
             if apply_layout and child is not getattr(app,'generator_stack',None):child.set_arrangement(palette['layout'])
-        elif isinstance(child,tk.Canvas):child.configure(background=background)
+        elif isinstance(child,tk.Canvas):
+            child.configure(background=background)
+            child.event_generate('<<ThemeChanged>>',when='tail')
         elif isinstance(child,tk.Text):child.configure(background=lists,foreground=list_text,insertbackground=list_text)
         elif isinstance(child,ttk.Treeview):
             child.tag_configure('__ace_hover__',foreground='#111111')

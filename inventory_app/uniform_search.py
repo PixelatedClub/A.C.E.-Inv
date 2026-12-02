@@ -39,6 +39,12 @@ def describe(row):
     season = 'Summer' if 'summer' in tokens else 'All weather' if group in ('ocp.coat','ocp.trousers') else ''
     if season:
         tokens.extend(canonical(season))
+    if group in ('ptg.shirt','ptg.shorts'):
+        if group == 'ptg.shirt':
+            style = 'new dry fit athletic' if 'athlet' in name.casefold() or 'dry' in name.casefold() else 'old cotton'
+        else:
+            style = 'new general purpose' if 'general purp' in name.casefold() else 'old running' if 'running' in name.casefold() else ''
+        tokens.extend(canonical(style))
     context = ' / '.join(x for x in (family,label,season,size,{'M':"Men's",'F':"Women's"}.get(sex,'')) if x)
     return tokens, context
 

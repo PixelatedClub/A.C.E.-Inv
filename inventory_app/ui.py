@@ -545,6 +545,11 @@ class InventoryApp(CicUiMixin, CheckoutDraftMixin, ReturnDraftMixin, IndexBarcod
             text="Refresh Dashboard",
             command=self.refresh_dashboard,
         ).grid(row=4, column=0, sticky="e", pady=(12, 0))
+        def open_history():
+            from .history_ui import HistoryWindow
+            window = HistoryWindow(self)
+            window.toggle()
+        ttk.Button(self.dashboard_tab,text='Animated Inventory History',command=open_history).grid(row=4,column=0,sticky='w',pady=(12,0))
 
     def _build_items_tab(self) -> None:
         from .items_ui import build_items_tab
@@ -939,7 +944,7 @@ class InventoryApp(CicUiMixin, CheckoutDraftMixin, ReturnDraftMixin, IndexBarcod
         checkout_frame.columnconfigure(0, weight=1)
         checkout_frame.rowconfigure(3, weight=1)
 
-        ttk.Label(checkout_frame, text="Scan Barcode").grid(row=0, column=0, sticky="w")
+        ttk.Label(checkout_frame, text="Search items or scan barcode").grid(row=0, column=0, sticky="w")
         checkout_scan_row = ttk.Frame(checkout_frame)
         checkout_scan_row.grid(row=1, column=0, sticky="ew", pady=(4, 10))
         checkout_scan_row.columnconfigure(0, weight=1)
@@ -1085,7 +1090,7 @@ class InventoryApp(CicUiMixin, CheckoutDraftMixin, ReturnDraftMixin, IndexBarcod
         scan_row = ttk.Frame(return_frame)
         scan_row.grid(row=1, column=0, sticky="ew", pady=(0, 10))
         scan_row.columnconfigure(1, weight=1)
-        ttk.Label(scan_row, text="Scan Held Barcode").grid(row=0, column=0, sticky="w", padx=(0, 6))
+        ttk.Label(scan_row, text="Search held items or scan").grid(row=0, column=0, sticky="w", padx=(0, 6))
         self.return_scan_entry = ttk.Entry(scan_row, textvariable=self.return_scan_var, style="Scan.TEntry")
         self.return_scan_entry.grid(row=0, column=1, sticky="ew")
         self.return_scan_entry.bind("<Return>", self._select_scanned_return_items)
@@ -5060,20 +5065,37 @@ class InventoryApp(CicUiMixin, CheckoutDraftMixin, ReturnDraftMixin, IndexBarcod
         try:
             barcode = extract_scanned_barcode(raw_scan)
         except ValueError as exc:
-            self.checkout_scan_var.set("")
-            self._show_error(str(exc))
-            self._focus_checkout_scan()
+            if 'multiple different' in str(exc):
+                self._show_error(str(exc))
+                return
+            barcode = ''
+        try:
+            item = self.service.get_barcode_context(barcode) if barcode else None
+        except InventoryError:
+            item = None
+        if item is None:
+            from .item_picker import choose_item
+            draft = self.checkout_notebook.select() if hasattr(self,'checkout_drafts') else None
+            scan_var = self.checkout_scan_var
+            def selected(row):
+                if draft is not None:
+                    if draft not in self.checkout_drafts:
+                        return
+                    self.checkout_notebook.select(draft)
+                    self._activate_checkout_draft(draft)
+                elif self.checkout_scan_var is not scan_var:
+                    return
+                self.checkout_scan_var.set(row['barcode_id'])
+                self._queue_checkout_barcode()
+            try:
+                choose_item(self,raw_scan,selected)
+            except InventoryError as exc:
+                self._show_error(str(exc))
             return
         try:
             quantity = max(1, int(self.checkout_qty_var.get()))
         except ValueError:
             self._show_error("Units To Add must be a whole number.")
-            return
-
-        try:
-            item = self.service.get_barcode_context(barcode)
-        except InventoryError as exc:
-            self._show_error(str(exc))
             return
 
         if item["status"] in {"Retired", "Lost"}:
@@ -5265,9 +5287,35 @@ class InventoryApp(CicUiMixin, CheckoutDraftMixin, ReturnDraftMixin, IndexBarcod
         try:
             barcode = extract_scanned_barcode(raw_scan)
         except ValueError as exc:
-            self.return_scan_var.set("")
-            self._show_error(str(exc))
-            self.return_scan_entry.focus_set()
+            if 'multiple different' in str(exc):
+                self._show_error(str(exc))
+                return
+            barcode = ''
+        item = self.service.get_item(barcode)
+        if item:
+            barcode = item['barcode_id']
+        else:
+            from .item_picker import choose_item
+            columns = list(self.return_inventory_tree['columns'])
+            index = columns.index('barcode_id')
+            allowed = {str(self.return_inventory_tree.item(key,'values')[index]) for key in self.return_inventory_tree.get_children()}
+            draft = getattr(self,'_active_return_key',None)
+            cadet = self.selected_return_cadet_id
+            def selected(row):
+                if draft is not None:
+                    if draft not in self.return_drafts:
+                        return
+                    self.return_draft_notebook.select(draft)
+                    self._activate_return_draft(draft)
+                if self.selected_return_cadet_id != cadet:
+                    self._show_error('The return cadet changed. Search again for the selected cadet.')
+                    return
+                self.return_scan_var.set(row['barcode_id'])
+                self._select_scanned_return_items()
+            try:
+                choose_item(self,raw_scan,selected,allowed_barcodes=allowed)
+            except InventoryError as exc:
+                self._show_error(str(exc))
             return
         try:
             quantity = int(self.return_qty_var.get())

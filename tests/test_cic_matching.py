@@ -81,5 +81,20 @@ class HumanCicTests(unittest.TestCase):
             parsed,issues=parse_answers(self.answers(key,1,text),cat)
             self.assertFalse(issues);self.assertTrue(parsed['lines'][0]['item_no'])
 
+    def test_bag_drag_counts_and_shared_weather_sizes(self):
+        for text in ['2 small regular summer\n1 small regular winter',
+                     '2 summer, 1 all weather, Small regular',
+                     'small regular 2 summer\nsmall regular 1 all']:
+            parsed, issues = parse_answers(self.answers('ocp.coat',3,text),self.catalog)
+            self.assertFalse(issues, issues)
+            self.assertEqual([(line['item_no'],line['quantity']) for line in parsed['lines']], [('3',2),('2',1)])
+        parsed, issues = parse_answers(self.answers('ocp.coat',2,'small regular\nwinter and summer'),self.catalog)
+        self.assertFalse(issues, issues)
+        self.assertEqual({line['item_no'] for line in parsed['lines']},{'2','3'})
+
+    def test_fraction_typo_and_gender_apostrophes(self):
+        self.assertEqual(match_human('7 3-8','ocp.cover',self.catalog)[0]['item_no'],'1')
+        self.assertEqual(match_human('men\u2019s 10.5 regular','ocp.boots',self.catalog)[0]['item_no'],'6')
+
 
 if __name__=='__main__':unittest.main()

@@ -6,7 +6,7 @@ from tkinter import ttk, messagebox
 VARIABLES=('checkout_scan_var','checkout_last_name_var','checkout_middle_initial_var',
     'checkout_first_name_var','checkout_email_var','checkout_qty_var','checkout_summary_var')
 WIDGETS=('checkout_scan_entry','checkout_first_name_entry','checkout_queue_tree','checkout_notes_text')
-SUMMARY='Scan or paste a barcode and press Enter to add it to the checkout list.'
+SUMMARY='Search by item name, size, WINGS ID or barcode and press Enter to add an item.'
 
 class CheckoutDraftMixin:
     def _build_checkout_tab(self):

@@ -1801,10 +1801,32 @@ class InventoryService(LoanServiceMixin, AcquisitionUndoMixin, CatalogInventoryM
             row['stock_number'] = cat.get('stock_number','')
             row['barcode_aliases'] = aliases.get(row['barcode_id'],[])
             row['search_context'] = describe_uniform(row)[1]
+        if search.strip():
+            learned = {item_key(row['item_no']): row.get('reviewed_aliases', []) for row in self.cic_catalog()}
+            for row in result:
+                row['search_aliases'] = learned.get(item_key(row.get('wings_item_no','')), [])
         return [row for row in result if search_match(search,row)]
 
     def list_label_records(self, *, search: str = "", status_filter: str = "All") -> list[dict[str, Any]]:
         return self.list_items(search=search, status_filter=status_filter)
+
+    def find_inventory_items(self, query: str, *, allowed_barcodes=None) -> list[dict[str, Any]]:
+        """Resolve scans first, then search the normal inventory vocabulary."""
+        from .barcode_utils import extract_scanned_barcode
+        query = query.strip()
+        if not query:
+            return []
+        try:
+            barcode = extract_scanned_barcode(query)
+        except ValueError as error:
+            if 'multiple different' in str(error):
+                raise InventoryError(str(error)) from error
+            barcode = query
+        exact = self.get_item(barcode)
+        rows = [exact] if exact else self.list_items(search=query)
+        if allowed_barcodes is not None:
+            rows = [row for row in rows if row['barcode_id'] in allowed_barcodes]
+        return rows
 
     def preview_generated_barcode(
         self,
@@ -4244,8 +4266,10 @@ class InventoryService(LoanServiceMixin, AcquisitionUndoMixin, CatalogInventoryM
         return self._list_inventory_export_rows(official_only=False)
 
     def _list_inventory_export_rows(self, *, official_only: bool) -> list[dict[str, Any]]:
+        from .catalog_inventory import item_key
         official_filter = "WHERE catalog.is_wings = 1" if official_only else ""
         with self.database.connect() as connection:
+            connection.create_function('ace_item_key',1,item_key,deterministic=True)
             catalog_rows = connection.execute(
                 f"""
                 SELECT
@@ -4263,7 +4287,7 @@ class InventoryService(LoanServiceMixin, AcquisitionUndoMixin, CatalogInventoryM
                     COALESCE(SUM(items.total_quantity), 0) AS total_quantity,
                     COALESCE(SUM(items.available_quantity), 0) AS available_quantity
                 FROM wings_catalog AS catalog
-                LEFT JOIN items ON items.wings_item_no = catalog.item_no
+                LEFT JOIN items ON ace_item_key(items.wings_item_no) = ace_item_key(catalog.item_no)
                 {official_filter}
                 GROUP BY catalog.item_no
                 HAVING COALESCE(SUM(items.total_quantity), 0) > 0
@@ -4297,7 +4321,9 @@ class InventoryService(LoanServiceMixin, AcquisitionUndoMixin, CatalogInventoryM
         ]
 
     def inventory_item_number_audit(self) -> dict[str, int]:
+        from .catalog_inventory import item_key
         with self.database.connect() as connection:
+            connection.create_function('ace_item_key',1,item_key,deterministic=True)
             row = connection.execute(
                 """
                 SELECT
@@ -4306,7 +4332,7 @@ class InventoryService(LoanServiceMixin, AcquisitionUndoMixin, CatalogInventoryM
                     SUM(CASE WHEN catalog.is_wings = 1 THEN 1 ELSE 0 END) AS official_rows,
                     SUM(CASE WHEN catalog.is_wings = 0 THEN 1 ELSE 0 END) AS local_rows
                 FROM items
-                LEFT JOIN wings_catalog AS catalog ON catalog.item_no = items.wings_item_no
+                LEFT JOIN wings_catalog AS catalog ON ace_item_key(catalog.item_no) = ace_item_key(items.wings_item_no)
                 """
             ).fetchone()
         return {key: int(row[key] or 0) for key in ("total_rows", "missing_rows", "official_rows", "local_rows")}

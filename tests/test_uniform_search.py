@@ -48,6 +48,11 @@ class UniformSearchTests(unittest.TestCase):
     def test_partial_words_and_no_unknown_word_ignored(self):
         self.assertTrue(self.service.list_items(search='patr cap'))
         self.assertFalse(self.service.list_items(search='patrol banana'))
+    def test_issue_and_return_search_supports_scans_names_ids_and_scope(self):
+        for query in ['SEARCH-HAT','cover 7.5','ocp patrol cap seven and a half']:
+            self.assertEqual([r['barcode_id'] for r in self.service.find_inventory_items(query)],['SEARCH-HAT'])
+        self.assertEqual(self.service.find_inventory_items('ocp coat',allowed_barcodes={'SEARCH-HAT'}),[])
+        self.assertEqual(len(self.service.find_inventory_items('ocp coat')),2)
     def test_shared_categories_do_not_confuse_item_types(self):
         from inventory_app.cic_questions import question_for
         pants=dict(item_name='SLACKS, WOMENS',category='PANTS/SKIRT',subcategory='Blues',size='12-R')

@@ -103,6 +103,14 @@ def split_weather_sizes(text):
             quantity, fabric = before.groups() if before else after.groups()[::-1]
             expanded.append(f'{size.strip()} {fabric} x{quantity}')
         return '\n'.join(expanded)
+    trailing = re.fullmatch(r'(\d+)\s+(all[ -]?weather|hot[ -]?weather|summer),\s*(\d+)\s+(all[ -]?weather|hot[ -]?weather|summer),\s*(.+)', text, re.I)
+    if trailing:
+        first, first_type, second, second_type, size = trailing.groups()
+        return f'{size} {first_type} x{first}\n{size} {second_type} x{second}'
+    shared = re.fullmatch(r'(.+?)\s*\n\s*(winter|all[ -]?weather)\s+and\s+(summer|hot[ -]?weather)', text, re.I)
+    if shared:
+        size, winter, summer = shared.groups()
+        return f'{size} {winter} x1\n{size} {summer} x1'
     return text
 
 
@@ -225,6 +233,20 @@ def parse_answers(answers, catalog):
                     matches = match_human(description + ' ' + size, key, catalog)
             elif len(parts) == 1:
                 description, qty = row_quantity(row)
+                if qty is None and key in ('ocp.coat','ocp.trousers'):
+                    weather_count = re.fullmatch(r'(.+?)\s+(\d+)\s+(all(?:[ -]?weathers?)?|summers?|hot(?:[ -]?weathers?)?|winter)\s*', description, re.I)
+                    if weather_count and 0 < int(weather_count[2]) <= count:
+                        weather = 'all weather' if weather_count[3].casefold() == 'all' else weather_count[3]
+                        description, qty = f'{weather_count[1]} {weather}', int(weather_count[2])
+                # A leading count must agree with the declared total. This
+                # keeps numeric garment sizes such as 33 Short intact.
+                if qty is None and key not in ('ocp.cover','blues.cover','blues.shirt','blues.trousers','blues.jacket','service.coat'):
+                    leading = re.fullmatch(r'(\d+)\s+(.+)', description)
+                    trailing = re.fullmatch(r'(.+\D)\s+(\d+)', description)
+                    if leading and 0 < int(leading[1]) <= count:
+                        qty, description = int(leading[1]), leading[2].strip()
+                    elif trailing and 0 < int(trailing[2]) <= count:
+                        description, qty = trailing[1].strip(), int(trailing[2])
                 if qty is None and key in ('ocp.coat','ocp.trousers','ocp.fleece','ocp.rank','ptg.pants','ptg.jacket'):
                     leading = re.fullmatch(r'(one|two|three)\s+(?!size\b)(.+)',description,re.I)
                     if leading:

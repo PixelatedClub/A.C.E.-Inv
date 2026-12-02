@@ -17,6 +17,8 @@ def canonical(value):
 @lru_cache(maxsize=8192)
 def _canonical(value):
     text = str(value or '').casefold().replace('½', ' 1/2').replace('¼', ' 1/4').replace('¾', ' 3/4')
+    text = re.sub(r'[’\ufffd]', "'", text)
+    text = re.sub(r'\b(\d+)\s+([1357])-(8|4|2)\b', r'\1 \2/\3', text)
     numbers = {'zero':'0','one':'1','two':'2','three':'3','four':'4','five':'5',
                'six':'6','seven':'7','eight':'8','nine':'9','ten':'10','eleven':'11',
                'twelve':'12','thirteen':'13','fourteen':'14','fifteen':'15','sixteen':'16',
@@ -33,8 +35,8 @@ def _canonical(value):
             return 'invalidfraction'
     text = re.sub(r'\b(\d+)[ -]+(\d+/\d+)\b', fraction, text)
     phrases = [
-        (r'all[ -]?weathers?|cold[ -]?weather|\bcold\b|\bawb\b|\bawp\b', 'allweather'),
-        (r'summer[ -]?weight|\bsummers?\b|hot[ -]?weathers?|\bhot\b|\bihwcu\b|\bswb\b', 'summer'),
+        (r'all[ -]?weathers?|cold[ -]?weathers?|\bcold\b|\bwinters?\b|\bawb\b|\bawp\b', 'allweather'),
+        (r'summer[ -]?weights?|\bsummers?\b|hot[ -]?weathers?|\bhot\b|\bihwcu\b|\bswb\b', 'summer'),
         (r'\b(?:extra|x)[ -]?(?:extra|x)[ -]?small\b|\bxx[ -]?small\b', 'xxs'),
         (r'\b(?:extra|x)[ -]?small\b', 'xs'),
         (r'\b(?:triple|3)[ -]?(?:extra|x)[ -]?large\b|\bxxx[ -]?large\b|\b3xl\b', 'xxxl'),
@@ -98,6 +100,7 @@ def row_quantity(row):
 
 
 def match_human(text, group, catalog, *, suggest_incomplete=False):
+    original = tuple(canonical(text))
     text = re.sub(r'^\s*all\s+are\s+', '', text, flags=re.I)
     if group == 'ocp.other':
         text = re.sub(r'\bbeenie\b', 'beanie', text, flags=re.I)
@@ -126,11 +129,22 @@ def match_human(text, group, catalog, *, suggest_incomplete=False):
         text = re.sub(r'^\s*regular\s+(?=coyote\b|brown\b|tan\b)', '', text, flags=re.I)
         text = re.sub(r'\bboth\s+(?=xs\b|s\b|m\b|l\b|xl\b|small\b|medium\b|large\b)', '', text, flags=re.I)
         text = re.sub(r'\s*\(i have more (?:of|or) my own\)\s*$', '', text, flags=re.I)
+        text = re.sub(r'\b(?:cotton|fitted|wicking)\b', '', text, flags=re.I)
+    if group in ('ocp.afrotc','ocp.flag'):
+        text = re.sub(r'^\s*(?:regular|standard|spice)\s*$', 'spice brown', text, flags=re.I)
+    if group == 'blues.shirt':
+        text = re.sub(r'^\s*(\d{2}(?:\.\d+|\s+1/2)?)\s*(?:r|reg|regular|short sleeve)\s*$', r'\1', text, flags=re.I)
+    if group in ('ptg.pants','ptg.jacket'):
+        text = re.sub(r'\b(?:old|new)(?:\s+style)?\b|\bptgs?\b', '', text, flags=re.I)
     if group == 'blues.trousers':
         text = re.sub(r'^\s*(\d+)\s*m([srl])\s*$',r'\1 MIS \2',text,flags=re.I)
     if group == 'blues.rank' and re.search(r'\bcloth\b',text,re.I):
         text = re.sub(r'\bno hard ranks?\b','',text,flags=re.I)
     if group in ('ocp.rank','blues.rank'):
+        text = re.sub(r'\b([34])c\b', r'C/\1C', text, flags=re.I)
+        if group == 'ocp.rank':
+            text = re.sub(r'^\s*(?:as\s*)?200\s*$', 'C/3C', text, flags=re.I)
+            text = re.sub(r'^\s*(?:as\s*)?100\s*$', 'C/4C', text, flags=re.I)
         text = re.sub(r'\b(?:cadet\s+)?(?:fourth|4th)[ -]+class\b','C/4C',text,flags=re.I)
         text = re.sub(r'\b(?:cadet\s+)?(?:third|3rd)[ -]+class\b','C/3C',text,flags=re.I)
         text = re.sub(r'\b(?:as\s*200(?:\s+patch)?|200\s+rank|gmc\s+200)\b(?:\s*\(C/3C\))?', 'C/3C', text, flags=re.I)
@@ -196,4 +210,11 @@ def match_human(text, group, catalog, *, suggest_incomplete=False):
             # Empty text must not choose an arbitrary one-size item.
             if entered:
                 matches.append(cat)
+    if not suggest_incomplete:
+        # Approved examples expand vocabulary only after the ordinary matcher
+        # has checked the catalog's type, size and variant alternatives.
+        for cat in catalog:
+            if cat.get('group') == group and any(tuple(canonical(alias)) == original for alias in cat.get('reviewed_aliases', [])):
+                if cat not in matches:
+                    matches.append(cat)
     return matches

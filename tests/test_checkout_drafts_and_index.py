@@ -27,6 +27,27 @@ class CheckoutDraftTests(unittest.TestCase):
         a.checkout_first_name_var.set('Cadet');a.checkout_email_var.set(email)
     def queue(self,barcode,quantity):
         self.app.checkout_scan_var.set(barcode);self.app.checkout_qty_var.set(str(quantity));self.app._queue_checkout_barcode()
+    def test_text_search_queues_unique_match_and_chooser_retains_its_draft(self):
+        a=self.app
+        for barcode,size in [('A0000001','7'),('A0000002','7 1/2')]:
+            a.service.create_manual_item(barcode_id=barcode,item_name='OCP Patrol Cap',category='OCP',variant=size,item_type='Cap',quantity=3)
+        self.queue('ocp cover 7.5',1)
+        self.assertEqual(a.checkout_queue['A0000002']['quantity'],1)
+        first=a.checkout_notebook.select()
+        self.queue('ocp cover',1)
+        a.update()
+        from tkinter import Toplevel,ttk
+        chooser=next(w for w in a.winfo_children() if isinstance(w,Toplevel) and w.title()=='Choose item')
+        def descendants(w):
+            return [child for direct in w.winfo_children() for child in [direct]+descendants(direct)]
+        tree=next(w for w in descendants(chooser) if isinstance(w,ttk.Treeview))
+        self.assertEqual(set(tree.get_children()),{'A0000001','A0000002'})
+        a._new_checkout_draft();a.update()
+        tree.selection_set('A0000001')
+        next(w for w in descendants(chooser) if isinstance(w,ttk.Button) and w.cget('text')=='Select Item').invoke()
+        a.update()
+        self.assertEqual(a.checkout_notebook.select(),first)
+        self.assertIn('A0000001',a.checkout_queue)
     def test_independent_tabs_stock_submission_and_restart(self):
         a=self.app
         a.service.create_manual_item(barcode_id='A0000001',item_name='Cap',category='OCP',variant='7',item_type='Cap',quantity=3)
