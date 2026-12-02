@@ -10,7 +10,7 @@ A.C.E. is a portable AFROTC clothing and equipment inventory system built for si
 
 A.C.E. is developed and published under the **Team Shapes** brand.
 
-**Current source version: 1.9.0-cic.36**
+**Current source version: 1.9.0-cic.37**
 
 The current release expands checkout, returns, and loan search to item names, sizes, WINGS IDs, and barcode scans. Approved CIC examples build a local vocabulary for repeated answers, with checks for conflicting mappings and size or garment differences. Dashboard includes animated inventory history with theme colors, playback, date ranges, and mouse-wheel zoom. Inventory exports recognize both padded and unpadded WINGS numbers.
 
@@ -29,6 +29,8 @@ Search Items, Index and Barcode Generator using ordinary terms such as `OCP pant
 **CIC intake:** Cadets use the Microsoft-hosted form. Power Automate writes cards to the dedicated SharePoint library, OneDrive syncs them, and ACE receives them for staff approval. Use **Copy Form Link** in Cadet Inventory Cards. The local phone server, LAN links and session codes have been removed. [Setup and limitations](docs/CIC_MICROSOFT.md).
 
 Routine editor, detail, report, tag and loan windows are non-blocking. New cadet checkout tabs created with the + button stay in the background until selected. Stale inventory/count/loan forms must be reopened rather than overwrite newer changes. Authentication and irreversible approval confirmations remain protected.
+
+Select an item in **Items**, then use **Who Has This Item?** in the detail panel or right-click menu to see current cadet holders, quantities, standard checkouts, and temporary loans. Search holders by name or email and open their cadet profile. Returned and acquired items are excluded.
 
 HTML reports display the same current-stock dashboard figures as the app, with historical activity labeled separately. Detail tabs render 75 rows at a time and retain every record inside the standalone file. Printing includes all rows.
 

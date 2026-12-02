@@ -2088,6 +2088,46 @@ class InventoryService(LoanServiceMixin, AcquisitionUndoMixin, CatalogInventoryM
         payload["open_transactions"] = [dict(row) for row in open_transactions]
         return payload
 
+    def get_item_holders(self, barcode_id: str) -> dict[str, Any]:
+        """Current unit holders for one canonical barcode, including temporary loans."""
+        item = self.get_item(barcode_id)
+        if item is None:
+            raise InventoryError("Barcode not found in inventory.")
+        with self.database.connect() as connection:
+            transactions = connection.execute(
+                """SELECT t.transaction_id, t.cadet_id,
+                          c.cadet_id AS saved_cadet_id,
+                          COALESCE(c.full_name, t.cadet_name) AS cadet_name,
+                          COALESCE(c.email, t.cadet_email) AS cadet_email,
+                          t.checkout_time, t.loan_due_date
+                   FROM transactions t LEFT JOIN cadets c ON c.cadet_id = t.cadet_id
+                   WHERE t.barcode_id = ? AND t.return_time IS NULL
+                   ORDER BY t.checkout_time, t.transaction_id""",
+                (item['barcode_id'],),
+            ).fetchall()
+        holders = {}
+        for transaction in transactions:
+            row = dict(transaction)
+            key = ('id', row['cadet_id']) if row['cadet_id'] is not None else (
+                'legacy', str(row['cadet_email'] or '').strip().casefold(),
+                str(row['cadet_name'] or '').strip().casefold())
+            holder = holders.setdefault(key, {
+                'cadet_id': row['saved_cadet_id'], 'cadet_name': row['cadet_name'],
+                'cadet_email': row['cadet_email'], 'quantity': 0,
+                'checkout_units': 0, 'loan_units': 0,
+                'checkout_time': row['checkout_time'], 'loan_due_date': '',
+            })
+            holder['quantity'] += 1
+            if row['loan_due_date']:
+                holder['loan_units'] += 1
+                holder['loan_due_date'] = min(filter(None, (
+                    holder['loan_due_date'], row['loan_due_date'])))
+            else:
+                holder['checkout_units'] += 1
+        rows = sorted(holders.values(), key=lambda r: (
+            str(r['cadet_name']).casefold(), str(r['cadet_email']).casefold()))
+        return {'item': item, 'holders': rows, 'units_held': len(transactions)}
+
     def update_item(
         self,
         *,

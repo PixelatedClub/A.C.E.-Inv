@@ -60,6 +60,9 @@ def install_shortcuts(app):
         menu = tk.Menu(tree, tearoff=False)
         menu.add_command(label='Add to checkout list (1 each)',
                          command=lambda t=tree: queue_selected(app, t))
+        if tree is app.items_tree:
+            from .items_ui import show_item_holders
+            menu.add_command(label='Who Has This Item?',command=lambda t=tree:show_item_holders(app,t))
         def popup(event, t=tree, m=menu):
             row = t.identify_row(event.y)
             if not row:

@@ -61,6 +61,7 @@ def build_items_tab(app):
     status_label=ttk.Label(panel,textvariable=app.item_form_status_var,wraplength=340);status_label.pack(fill='x')
     panel.bind('<Configure>',lambda e:[label.configure(wraplength=max(100,e.width-20)) for label in (detail,status_label)],add='+')
     from .item_metadata_ui import edit_metadata
+    ttk.Button(panel,text='Who Has This Item?',command=lambda:show_item_holders(app)).pack(fill='x',pady=4)
     ttk.Button(panel,text='Tags / View or Add Image...',command=lambda:edit_metadata(app)).pack(fill='x',pady=4)
     ttk.Button(panel,text='Record Physical Count...',command=lambda:record_count(app)).pack(fill='x',pady=4)
     stock=ttk.LabelFrame(panel,text='Add Stock',padding=10);stock.pack(fill='x',pady=12)
@@ -105,6 +106,91 @@ def submit_item_search(app, entry):
     entry.focus_set()
     entry.selection_range(0,tk.END)
     return 'break'
+
+
+def show_item_holders(app, tree=None):
+    tree = tree if tree is not None else app.items_tree
+    selected = tree.selection()
+    if len(selected) != 1:
+        app._show_error('Select one item to see which cadets currently hold it.')
+        return
+    barcode = str(selected[0])
+    try:
+        result = app.service.get_item_holders(barcode)
+    except Exception as exc:
+        app._show_error(str(exc))
+        return
+    window = tk.Toplevel(app)
+    window.title('Who Has This Item?')
+    window.transient(app)
+    window.geometry('1120x540')
+    window.minsize(650, 340)
+    frame = ttk.Frame(window, padding=14)
+    frame.pack(fill='both', expand=True)
+    frame.columnconfigure(1, weight=1)
+    frame.rowconfigure(3, weight=1)
+    item = result['item']
+    ttk.Label(frame, text=f"{item['item_name']} | {item['variant']}",
+              style='Title.TLabel', wraplength=1000).grid(row=0,column=0,columnspan=3,sticky='w')
+    ttk.Label(frame,text=f"Barcode: {item['barcode_id']} | WINGS / Local ID: {item.get('wings_item_no') or ''}").grid(row=1,column=0,columnspan=3,sticky='w',pady=(4,10))
+    ttk.Label(frame,text='Find cadet / email').grid(row=2,column=0,sticky='w')
+    query = tk.StringVar(window)
+    entry = ttk.Entry(frame,textvariable=query)
+    entry.grid(row=2,column=1,sticky='ew',padx=8)
+    grid_frame = ttk.Frame(frame)
+    grid_frame.grid(row=3,column=0,columnspan=3,sticky='nsew',pady=10)
+    grid_frame.columnconfigure(0,weight=1)
+    grid_frame.rowconfigure(0,weight=1)
+    columns = ['cadet_name','cadet_email','quantity','checkout_units','loan_units','checkout_time','loan_due_date']
+    holders_tree = app._create_tree(grid_frame,columns,selectmode='browse')
+    holders_tree.grid(row=0,column=0,sticky='nsew')
+    summary = tk.StringVar(window)
+    ttk.Label(frame,textvariable=summary,wraplength=1000).grid(row=4,column=0,columnspan=3,sticky='w')
+    row_cache = {}
+    def draw(*_):
+        needle = query.get().strip().casefold()
+        rows = [r for r in result['holders'] if needle in
+                (str(r['cadet_name'])+' '+str(r['cadet_email'])).casefold()]
+        app._populate_tree(holders_tree,columns,rows)
+        for column, label in [('quantity','Units Held'),('checkout_units','Standard Checkout Units'),
+                              ('loan_units','Loan Units'),('checkout_time','Earliest Checkout'),
+                              ('loan_due_date','Earliest Loan Due')]:
+            holders_tree.heading(column,text=label)
+        row_cache.clear()
+        row_cache.update(zip(holders_tree.get_children(),rows))
+        summary.set(f"{len(result['holders'])} cadet(s) currently hold {result['units_held']} unit(s). "
+                    + (f"Showing {len(rows)} cadet(s). " if needle else '')
+                    + ('No cadets currently hold this item. ' if not result['holders'] else '')
+                    + 'Includes open checkouts and temporary loans; returned and acquired items are excluded.')
+    def refresh():
+        nonlocal result
+        try:
+            result = app.service.get_item_holders(barcode)
+            draw()
+        except Exception as exc:
+            app._show_error(str(exc))
+    def open_cadet(_=None):
+        selected_row = holders_tree.selection()
+        row = row_cache.get(selected_row[0]) if selected_row else None
+        if not row:
+            app._show_error('Select a cadet first.')
+            return
+        if row['cadet_id'] is None:
+            app._show_error('This checkout has no saved cadet profile. The recorded name and email are shown here.')
+            return
+        app.cadet_search_var.set('')
+        app.refresh_cadets()
+        app._load_cadet_details(int(row['cadet_id']))
+        app.notebook.select(app.cadets_tab)
+        window.destroy()
+    ttk.Button(frame,text='Refresh',command=refresh).grid(row=2,column=2)
+    actions=ttk.Frame(frame)
+    actions.grid(row=5,column=0,columnspan=3,sticky='e',pady=(10,0))
+    ttk.Button(actions,text='Open Cadet Profile',command=open_cadet).pack(side='left',padx=5)
+    ttk.Button(actions,text='Close',command=window.destroy).pack(side='left')
+    holders_tree.bind('<Double-1>',open_cadet)
+    query.trace_add('write',draw)
+    draw()
 
 
 def print_label(app):
